@@ -123,21 +123,21 @@ pub fn verify_x509_signature(
             let public_key = rsa_key(&key)?;
             let signature = rsa::pkcs1v15::Signature::try_from(signature).map_err(bad)?;
             match algorithm.oid {
-                SHA256_WITH_RSA => verify_with(
-                    &rsa::pkcs1v15::VerifyingKey::<sha2::Sha256>::new(public_key),
+                SHA256_WITH_RSA => rsa::signature::Verifier::verify(
+                    &rsa::pkcs1v15::VerifyingKey::<rsa::sha2::Sha256>::new(public_key),
                     message,
                     &signature,
-                ),
-                SHA384_WITH_RSA => verify_with(
-                    &rsa::pkcs1v15::VerifyingKey::<sha2::Sha384>::new(public_key),
+                ).map_err(bad),
+                SHA384_WITH_RSA => rsa::signature::Verifier::verify(
+                    &rsa::pkcs1v15::VerifyingKey::<rsa::sha2::Sha384>::new(public_key),
                     message,
                     &signature,
-                ),
-                _ => verify_with(
-                    &rsa::pkcs1v15::VerifyingKey::<sha2::Sha512>::new(public_key),
+                ).map_err(bad),
+                _ => rsa::signature::Verifier::verify(
+                    &rsa::pkcs1v15::VerifyingKey::<rsa::sha2::Sha512>::new(public_key),
                     message,
                     &signature,
-                ),
+                ).map_err(bad),
             }
         }
         ID_RSASSA_PSS => {
@@ -157,27 +157,27 @@ pub fn verify_x509_signature(
             let public_key = rsa_key(&key)?;
             let signature = rsa::pss::Signature::try_from(signature).map_err(bad)?;
             match hash {
-                Hash::Sha256 => verify_with(
-                    &rsa::pss::VerifyingKey::<sha2::Sha256>::new_with_salt_len(
+                Hash::Sha256 => rsa::signature::Verifier::verify(
+                    &rsa::pss::VerifyingKey::<rsa::sha2::Sha256>::new_with_salt_len(
                         public_key, salt_len,
                     ),
                     message,
                     &signature,
-                ),
-                Hash::Sha384 => verify_with(
-                    &rsa::pss::VerifyingKey::<sha2::Sha384>::new_with_salt_len(
+                ).map_err(bad),
+                Hash::Sha384 => rsa::signature::Verifier::verify(
+                    &rsa::pss::VerifyingKey::<rsa::sha2::Sha384>::new_with_salt_len(
                         public_key, salt_len,
                     ),
                     message,
                     &signature,
-                ),
-                Hash::Sha512 => verify_with(
-                    &rsa::pss::VerifyingKey::<sha2::Sha512>::new_with_salt_len(
+                ).map_err(bad),
+                Hash::Sha512 => rsa::signature::Verifier::verify(
+                    &rsa::pss::VerifyingKey::<rsa::sha2::Sha512>::new_with_salt_len(
                         public_key, salt_len,
                     ),
                     message,
                     &signature,
-                ),
+                ).map_err(bad),
             }
         }
         ID_ED25519 => {
@@ -309,12 +309,12 @@ fn pss_parameters(algorithm: &AlgorithmIdentifierRef<'_>) -> Result<(Hash, usize
     Ok((hash, salt_len))
 }
 
-fn rsa_key(key: &SubjectPublicKeyInfoRef<'_>) -> Result<rsa::RsaPublicKey, CryptoError> {
+fn rsa_key(key: &SubjectPublicKeyInfoRef<'_>) -> Result<rsa::PublicKey, CryptoError> {
     use rsa::pkcs1::DecodeRsaPublicKey as _;
     let raw = key.subject_public_key.as_bytes().ok_or_else(|| {
         CryptoError::CertParse("RSA public key bit string has unused bits".into())
     })?;
-    rsa::RsaPublicKey::from_pkcs1_der(raw)
+    rsa::PublicKey::from_pkcs1_der(raw)
         .map_err(|e| CryptoError::CertParse(format!("PKCS#1 RSA public key parse failed: {e}")))
 }
 

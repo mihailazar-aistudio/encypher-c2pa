@@ -117,7 +117,7 @@ fn verify_key_signature(
 ) -> Result<(), CryptoError> {
     use rsa::traits::PublicKeyParts as _;
     use sha2::Digest as _;
-    use signature::Verifier as _;
+    use rsa::signature::Verifier as _;
 
     fn bad(error: impl std::fmt::Display) -> CryptoError {
         CryptoError::Verify(error.to_string())
@@ -146,28 +146,28 @@ fn verify_key_signature(
             if kty != 3 {
                 return Err(CryptoError::KeyParse("RSA algorithm requires kty 3".into()));
             }
-            let modulus = rsa::BigUint::from_bytes_be(required_bytes(key, -1, "COSE_Key n")?);
-            let exponent = rsa::BigUint::from_bytes_be(required_bytes(key, -2, "COSE_Key e")?);
-            let public_key = rsa::RsaPublicKey::new(modulus, exponent)
+            let modulus = rsa::BoxedUint::from_be_slice_vartime(required_bytes(key, -1, "COSE_Key n")?);
+            let exponent = rsa::BoxedUint::from_be_slice_vartime(required_bytes(key, -2, "COSE_Key e")?);
+            let public_key = rsa::PublicKey::new(modulus, exponent)
                 .map_err(|error| CryptoError::KeyParse(error.to_string()))?;
-            if public_key.n().bits() < 2048 {
+            if public_key.n().bit_width() < 2048 {
                 return Err(CryptoError::KeyParse(
                     "RSA session key modulus is smaller than 2048 bits".into(),
                 ));
             }
             match alg {
                 CoseAlg::Ps256 => {
-                    let key = rsa::pss::VerifyingKey::<sha2::Sha256>::new(public_key);
+                    let key = rsa::pss::VerifyingKey::<rsa::sha2::Sha256>::new(public_key);
                     let signature = rsa::pss::Signature::try_from(signature).map_err(bad)?;
                     key.verify(data, &signature).map_err(bad)
                 }
                 CoseAlg::Ps384 => {
-                    let key = rsa::pss::VerifyingKey::<sha2::Sha384>::new(public_key);
+                    let key = rsa::pss::VerifyingKey::<rsa::sha2::Sha384>::new(public_key);
                     let signature = rsa::pss::Signature::try_from(signature).map_err(bad)?;
                     key.verify(data, &signature).map_err(bad)
                 }
                 CoseAlg::Ps512 => {
-                    let key = rsa::pss::VerifyingKey::<sha2::Sha512>::new(public_key);
+                    let key = rsa::pss::VerifyingKey::<rsa::sha2::Sha512>::new(public_key);
                     let signature = rsa::pss::Signature::try_from(signature).map_err(bad)?;
                     key.verify(data, &signature).map_err(bad)
                 }

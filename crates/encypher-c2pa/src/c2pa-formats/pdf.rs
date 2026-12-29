@@ -1118,7 +1118,7 @@ fn auth_xref_stream(data: &[u8], offset: usize) -> Result<AuthSection, FormatErr
     }
     let mut payload = 0usize;
     let mut entries = Vec::new();
-    for pair in indices.chunks_exact(2) {
+    for pair in indices.as_chunks::<2>().0 {
         for number in pair[0]
             ..pair[0]
                 .checked_add(pair[1])

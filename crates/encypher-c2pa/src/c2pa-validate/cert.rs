@@ -30,10 +30,14 @@ pub struct SignatureInfo {
     pub alg: Option<String>,
     /// Leaf certificate Common Name (`CN`).
     pub common_name: Option<String>,
+    /// Leaf certificate Organization (`O`), matching `c2pa-rs`'s `SignatureInfo::issuer`.
+    pub subject_org: Option<String>,
     /// Leaf certificate issuer Organization (`O`).
     pub issuer: Option<String>,
     /// Leaf certificate serial number rendered as a decimal string.
     pub cert_serial_number: Option<String>,
+    /// Signing timestamp (`sigTst2`/`sigTst`) rendered as RFC 3339.
+    pub time: Option<String>,
 }
 
 /// Extract the COSE signature algorithm from a `COSE_Sign1_Tagged` structure.
@@ -90,12 +94,56 @@ pub fn signature_info(leaf_der: &[u8], cose_sign1: &[u8]) -> SignatureInfo {
     };
     if let Ok(cert) = Certificate::from_der(leaf_der) {
         info.common_name = name_attribute(&cert.tbs_certificate.subject, OID_AT_COMMON_NAME);
+        info.subject_org = name_attribute(&cert.tbs_certificate.subject, OID_AT_ORGANIZATION);
         info.issuer = name_attribute(&cert.tbs_certificate.issuer, OID_AT_ORGANIZATION);
         info.cert_serial_number = Some(serial_decimal(
             cert.tbs_certificate.serial_number.as_bytes(),
         ));
     }
+    info.time = cose_signing_time(cose_sign1);
     info
+}
+
+fn cose_signing_time(cose_sign1: &[u8]) -> Option<String> {
+    let value = decode(cose_sign1).ok()?;
+    let array = match &value {
+        Value::Tag(18, inner) => inner.as_ref(),
+        other => other,
+    };
+    let items = match array {
+        Value::Array(items) => items,
+        _ => return None,
+    };
+    let unprotected = items.get(1)?.as_map()?;
+    for (header_key, is_response) in [("sigTst2", false), ("sigTst", true)] {
+        let Some(entry) = unprotected.iter().find_map(|(k, v)| {
+            (k.as_text() == Some(header_key)).then_some(v)
+        }) else {
+            continue;
+        };
+        let Some(Value::Array(tokens)) = entry.get("tstTokens") else {
+            continue;
+        };
+        for token in tokens {
+            let Some(raw) = token.get("val").and_then(Value::as_bytes) else {
+                continue;
+            };
+            let der = if is_response {
+                match crate::c2pa_trust::token_from_timestamp_response(raw) {
+                    Ok(t) => t,
+                    Err(_) => continue,
+                }
+            } else {
+                raw.to_vec()
+            };
+            if let Some(desc) = crate::c2pa_trust::describe_timestamp_token(&der) {
+                if let Ok(ts) = desc.generated_at.format(&time::format_description::well_known::Rfc3339) {
+                    return Some(ts);
+                }
+            }
+        }
+    }
+    None
 }
 
 /// Return the first attribute with `oid` in decoded DER RDN/AVA order.

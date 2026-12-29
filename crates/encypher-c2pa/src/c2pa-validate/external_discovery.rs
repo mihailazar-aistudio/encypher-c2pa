@@ -538,8 +538,9 @@ fn scan_initial_store(
     }
 
     let active_predecessor =
-        if session.profile.version == SpecVersion::V2_5 && session.flavor.is_some() {
-            let flavor = session.flavor.expect("append-only flavor checked");
+        if let Some(flavor) =
+            session.flavor.filter(|_| session.profile.version == SpecVersion::V2_5)
+        {
             let operative =
                 super::caller_binding::operative_reference(&active_refs, false, session.profile)
                     .filter(|reference| {

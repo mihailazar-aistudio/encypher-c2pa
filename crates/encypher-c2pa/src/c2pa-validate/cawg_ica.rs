@@ -920,7 +920,7 @@ enum IcaKey {
     P256(p256::ecdsa::VerifyingKey),
     P384(p384::ecdsa::VerifyingKey),
     P521(p521::ecdsa::VerifyingKey),
-    Rsa(rsa::RsaPublicKey),
+    Rsa(rsa::PublicKey),
 }
 
 impl IcaKey {
@@ -934,8 +934,7 @@ impl IcaKey {
             (Self::P384(key), CoseAlg::Es384) => verify_p384(key, algorithm, data, signature),
             (Self::P521(key), CoseAlg::Es512) => verify_p521(key, algorithm, data, signature),
             (Self::Rsa(key), CoseAlg::Ps256) => {
-                rsa::pss::VerifyingKey::<sha2::Sha256>::new(key.clone())
-                    .verify(
+                rsa::signature::Verifier::verify(&rsa::pss::VerifyingKey::<rsa::sha2::Sha256>::new(key.clone()),
                         data,
                         &match rsa::pss::Signature::try_from(signature) {
                             Ok(signature) => signature,
@@ -945,8 +944,7 @@ impl IcaKey {
                     .is_ok()
             }
             (Self::Rsa(key), CoseAlg::Ps384) => {
-                rsa::pss::VerifyingKey::<sha2::Sha384>::new(key.clone())
-                    .verify(
+                rsa::signature::Verifier::verify(&rsa::pss::VerifyingKey::<rsa::sha2::Sha384>::new(key.clone()),
                         data,
                         &match rsa::pss::Signature::try_from(signature) {
                             Ok(signature) => signature,
@@ -956,8 +954,7 @@ impl IcaKey {
                     .is_ok()
             }
             (Self::Rsa(key), CoseAlg::Ps512) => {
-                rsa::pss::VerifyingKey::<sha2::Sha512>::new(key.clone())
-                    .verify(
+                rsa::signature::Verifier::verify(&rsa::pss::VerifyingKey::<rsa::sha2::Sha512>::new(key.clone()),
                         data,
                         &match rsa::pss::Signature::try_from(signature) {
                             Ok(signature) => signature,
@@ -1174,9 +1171,9 @@ fn jwk_to_key(jwk: &Json) -> Result<IcaKey, IssuerFailure> {
             }
         }
         Some("RSA") => {
-            let n = rsa::BigUint::from_bytes_be(&jwk_component(object, "n")?);
-            let e = rsa::BigUint::from_bytes_be(&jwk_component(object, "e")?);
-            rsa::RsaPublicKey::new(n, e)
+            let n = rsa::BoxedUint::from_be_slice_vartime(&jwk_component(object, "n")?);
+            let e = rsa::BoxedUint::from_be_slice_vartime(&jwk_component(object, "e")?);
+            rsa::PublicKey::new(n, e)
                 .map(IcaKey::Rsa)
                 .map_err(|_| invalid("RSA JWK modulus or exponent is invalid"))
         }

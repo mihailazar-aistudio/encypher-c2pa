@@ -36,7 +36,7 @@ p256 = { version = "0.14", default-features = false }
 p384 = { version = "0.14", default-features = false }
 p521 = { version = "0.14.1", default-features = false }
 ecdsa = "0.17"
-rsa = "0.9"
+rsa = { version = "0.10.0", features = ["pkcs1v15"] }
 ed25519-dalek = "3"
 # ed25519-dalek 3 accepts curve25519-dalek 5.0.0; 5.1.0 fixes RUSTSEC-2026-0620.
 curve25519-dalek = { version = "5.1", default-features = false }

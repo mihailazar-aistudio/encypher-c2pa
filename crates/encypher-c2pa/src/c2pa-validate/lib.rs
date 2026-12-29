@@ -11564,11 +11564,17 @@ fn manifest_entry_json(
         if let Some(cn) = info.common_name {
             sig_info.insert("common_name".into(), Json::String(cn));
         }
+        if let Some(subject_org) = info.subject_org {
+            sig_info.insert("subject_org".into(), Json::String(subject_org));
+        }
         if let Some(issuer) = info.issuer {
             sig_info.insert("issuer".into(), Json::String(issuer));
         }
         if let Some(serial) = info.cert_serial_number {
             sig_info.insert("cert_serial_number".into(), Json::String(serial));
+        }
+        if let Some(time) = info.time {
+            sig_info.insert("time".into(), Json::String(time));
         }
     }
 

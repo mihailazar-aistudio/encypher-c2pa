@@ -206,7 +206,7 @@ fn leaf_spki_der(cert_der: &[u8]) -> Result<Vec<u8>, CryptoError> {
 fn rsa_public_key_from_spki(
     spki_der: &[u8],
     cose_alg: CoseAlg,
-) -> Result<rsa::RsaPublicKey, CryptoError> {
+) -> Result<rsa::PublicKey, CryptoError> {
     use rsa::pkcs1::DecodeRsaPublicKey as _;
     use rsa::pkcs8::DecodePublicKey as _;
     use rsa::traits::PublicKeyParts as _;
@@ -224,7 +224,7 @@ fn rsa_public_key_from_spki(
 
     let info = spki::SubjectPublicKeyInfoRef::try_from(spki_der)
         .map_err(|e| CryptoError::CertParse(format!("SPKI parse failed: {e}")))?;
-    let public_key = if let Ok(public_key) = rsa::RsaPublicKey::from_public_key_der(spki_der) {
+    let public_key = if let Ok(public_key) = rsa::PublicKey::from_public_key_der(spki_der) {
         public_key
     } else {
         if info.algorithm.oid != ID_RSASSA_PSS {
@@ -236,11 +236,11 @@ fn rsa_public_key_from_spki(
         let raw = info.subject_public_key.as_bytes().ok_or_else(|| {
             CryptoError::CertParse("RSASSA-PSS SPKI bit string has unused bits".into())
         })?;
-        rsa::RsaPublicKey::from_pkcs1_der(raw).map_err(|e| {
+        rsa::PublicKey::from_pkcs1_der(raw).map_err(|e| {
             CryptoError::CertParse(format!("PKCS#1 RSA public key parse failed: {e}"))
         })?
     };
-    if public_key.n().bits() < 2048 {
+    if public_key.n().bit_width() < 2048 {
         return Err(CryptoError::CertParse(
             "RSA public key modulus is smaller than 2048 bits".into(),
         ));
@@ -261,15 +261,15 @@ fn rsa_public_key_from_spki(
             let parameters_der = raw_parameters.to_der().map_err(|e| {
                 CryptoError::CertParse(format!("PSS parameters encode failed: {e}"))
             })?;
-            let parameters = rsa::pkcs1::RsaPssParams::try_from(parameters_der.as_slice())
+            let parameters = rsa::pkcs1::RsaPssParams::<rsa::pkcs1::der::Any>::try_from(parameters_der.as_slice())
                 .map_err(|e| CryptoError::CertParse(format!("PSS parameters parse failed: {e}")))?;
             let mask_hash =
                 parameters.mask_gen.parameters.as_ref().ok_or_else(|| {
                     CryptoError::CertParse("PSS MGF1 parameters are missing".into())
                 })?;
-            if parameters.hash.oid != expected_hash
-                || parameters.mask_gen.oid != ID_MGF1
-                || mask_hash.oid != expected_hash
+            if parameters.hash.oid.as_bytes() != expected_hash.as_bytes()
+                || parameters.mask_gen.oid.as_bytes() != ID_MGF1.as_bytes()
+                || mask_hash.oid.as_bytes() != expected_hash.as_bytes()
                 || parameters.salt_len as usize != expected_salt_len
                 || parameters.trailer_field != Default::default()
             {
@@ -343,7 +343,7 @@ pub(crate) fn verify_signature(
     signature: &[u8],
     cert_der: &[u8],
 ) -> Result<(), CryptoError> {
-    use signature::Verifier as _;
+    use rsa::signature::Verifier as _;
 
     // ECDSA and Ed25519 use signature 3; RSA retains signature 2/SPKI 0.7.
     fn bad(e: impl std::fmt::Display) -> CryptoError {
@@ -364,19 +364,19 @@ pub(crate) fn verify_signature(
         CoseAlg::Esp512 => verify_ecdsa(alg, data, signature, &spki, Some(EcCurve::P521)),
         CoseAlg::Ps256 => {
             let public_key = rsa_public_key_from_spki(&spki, alg)?;
-            let verifying_key = rsa::pss::VerifyingKey::<sha2::Sha256>::new(public_key);
+            let verifying_key = rsa::pss::VerifyingKey::<rsa::sha2::Sha256>::new(public_key);
             let signature = rsa::pss::Signature::try_from(signature).map_err(bad)?;
             verifying_key.verify(data, &signature).map_err(bad)
         }
         CoseAlg::Ps384 => {
             let public_key = rsa_public_key_from_spki(&spki, alg)?;
-            let verifying_key = rsa::pss::VerifyingKey::<sha2::Sha384>::new(public_key);
+            let verifying_key = rsa::pss::VerifyingKey::<rsa::sha2::Sha384>::new(public_key);
             let signature = rsa::pss::Signature::try_from(signature).map_err(bad)?;
             verifying_key.verify(data, &signature).map_err(bad)
         }
         CoseAlg::Ps512 => {
             let public_key = rsa_public_key_from_spki(&spki, alg)?;
-            let verifying_key = rsa::pss::VerifyingKey::<sha2::Sha512>::new(public_key);
+            let verifying_key = rsa::pss::VerifyingKey::<rsa::sha2::Sha512>::new(public_key);
             let signature = rsa::pss::Signature::try_from(signature).map_err(bad)?;
             verifying_key.verify(data, &signature).map_err(bad)
         }

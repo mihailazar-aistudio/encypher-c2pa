@@ -679,8 +679,8 @@ fn sha1_digest(input: &[u8]) -> [u8; 20] {
             };
         }
         let mut schedule = [0u32; 80];
-        for (word, bytes) in schedule[..16].iter_mut().zip(block.chunks_exact(4)) {
-            *word = u32::from_be_bytes(bytes.try_into().expect("four-byte SHA-1 word"));
+        for (word, bytes) in schedule[..16].iter_mut().zip(block.as_chunks::<4>().0) {
+            *word = u32::from_be_bytes(*bytes);
         }
         for index in 16..80 {
             schedule[index] = (schedule[index - 3]
@@ -716,7 +716,7 @@ fn sha1_digest(input: &[u8]) -> [u8; 20] {
         state[4] = state[4].wrapping_add(e);
     }
     let mut digest = [0u8; 20];
-    for (chunk, word) in digest.chunks_exact_mut(4).zip(state) {
+    for (chunk, word) in digest.as_chunks_mut::<4>().0.iter_mut().zip(state) {
         chunk.copy_from_slice(&word.to_be_bytes());
     }
     digest
@@ -884,20 +884,20 @@ fn verify_ecdsa(
 }
 
 fn verify_rsa(hash: SigHash, pubkey_der: &[u8], sig: &[u8], message: &[u8]) -> bool {
-    let Ok(pubkey) = rsa::RsaPublicKey::from_pkcs1_der(pubkey_der) else {
+    let Ok(pubkey) = rsa::PublicKey::from_pkcs1_der(pubkey_der) else {
         return false;
     };
     let Ok(signature) = rsa::pkcs1v15::Signature::try_from(sig) else {
         return false;
     };
     match hash {
-        SigHash::Sha256 => rsa::pkcs1v15::VerifyingKey::<Sha256>::new(pubkey)
+        SigHash::Sha256 => rsa::pkcs1v15::VerifyingKey::<rsa::sha2::Sha256>::new(pubkey)
             .verify(message, &signature)
             .is_ok(),
-        SigHash::Sha384 => rsa::pkcs1v15::VerifyingKey::<Sha384>::new(pubkey)
+        SigHash::Sha384 => rsa::pkcs1v15::VerifyingKey::<rsa::sha2::Sha384>::new(pubkey)
             .verify(message, &signature)
             .is_ok(),
-        SigHash::Sha512 => rsa::pkcs1v15::VerifyingKey::<Sha512>::new(pubkey)
+        SigHash::Sha512 => rsa::pkcs1v15::VerifyingKey::<rsa::sha2::Sha512>::new(pubkey)
             .verify(message, &signature)
             .is_ok(),
     }

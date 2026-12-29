@@ -1353,20 +1353,20 @@ fn verify_ecdsa(
 }
 
 fn verify_rsa(hash: SigHash, pubkey_der: &[u8], sig: &[u8], tbs: &[u8]) -> bool {
-    let Ok(pubkey) = rsa::RsaPublicKey::from_pkcs1_der(pubkey_der) else {
+    let Ok(pubkey) = rsa::PublicKey::from_pkcs1_der(pubkey_der) else {
         return false;
     };
     let Ok(signature) = rsa::pkcs1v15::Signature::try_from(sig) else {
         return false;
     };
     match hash {
-        SigHash::Sha256 => rsa::pkcs1v15::VerifyingKey::<Sha256>::new(pubkey)
+        SigHash::Sha256 => rsa::pkcs1v15::VerifyingKey::<rsa::sha2::Sha256>::new(pubkey)
             .verify(tbs, &signature)
             .is_ok(),
-        SigHash::Sha384 => rsa::pkcs1v15::VerifyingKey::<Sha384>::new(pubkey)
+        SigHash::Sha384 => rsa::pkcs1v15::VerifyingKey::<rsa::sha2::Sha384>::new(pubkey)
             .verify(tbs, &signature)
             .is_ok(),
-        SigHash::Sha512 => rsa::pkcs1v15::VerifyingKey::<Sha512>::new(pubkey)
+        SigHash::Sha512 => rsa::pkcs1v15::VerifyingKey::<rsa::sha2::Sha512>::new(pubkey)
             .verify(tbs, &signature)
             .is_ok(),
     }

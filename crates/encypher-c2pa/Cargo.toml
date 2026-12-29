@@ -50,7 +50,7 @@ p256 = { workspace = true, features = ["alloc", "ecdsa", "pem", "pkcs8", "precom
 p384 = { workspace = true, features = ["alloc", "ecdsa", "pem", "pkcs8", "precomputed-tables"] }
 p521 = { workspace = true, features = ["alloc", "ecdsa", "pem", "pkcs8", "precomputed-tables"] }
 ecdsa = { workspace = true }
-rsa = { workspace = true, features = ["sha2"] }
+rsa = { workspace = true }
 ed25519-dalek = { workspace = true, features = ["pkcs8"] }
 # Never called directly: this pins the transitive dependency at 5.1.0 or later.
 curve25519-dalek = { workspace = true }

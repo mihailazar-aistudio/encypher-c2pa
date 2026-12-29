@@ -834,7 +834,7 @@ fn multibase_decode(text: &str) -> Result<Vec<u8>, DigestDecodeError> {
     let decoded = match prefix {
         'z' => base58btc_decode(body),
         'u' | 'm' if body.contains('=') => None,
-        'U' | 'M' if body.len() % 4 != 0 => None,
+        'U' | 'M' if !body.len().is_multiple_of(4) => None,
         'u' | 'U' => base64_decode(body, true),
         'm' | 'M' => base64_decode(body, false),
         'f' => base16_decode(body, false),
@@ -874,7 +874,7 @@ fn base58btc_decode(text: &str) -> Option<Vec<u8>> {
 }
 
 fn base16_decode(text: &str, upper: bool) -> Option<Vec<u8>> {
-    if text.len() % 2 != 0 {
+    if !text.len().is_multiple_of(2) {
         return None;
     }
     let nibble = |byte: u8| match byte {

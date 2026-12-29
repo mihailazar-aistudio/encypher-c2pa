@@ -345,13 +345,17 @@ fn signature_algorithm_violation(cert: &Certificate) -> Option<&'static str> {
             let Ok(der) = parameters.to_der() else {
                 return Some("RSASSA-PSS certificate signature parameters are malformed");
             };
-            let Ok(params) = rsa::pkcs1::RsaPssParams::try_from(der.as_slice()) else {
+            let Ok(params) = rsa::pkcs1::RsaPssParams::<rsa::pkcs1::der::Any>::try_from(der.as_slice()) else {
                 return Some("RSASSA-PSS certificate signature parameters are malformed");
             };
-            if !matches!(params.hash.oid, OID_SHA256 | OID_SHA384 | OID_SHA512) {
+            let h = params.hash.oid.as_bytes();
+            if h != OID_SHA256.as_bytes()
+                && h != OID_SHA384.as_bytes()
+                && h != OID_SHA512.as_bytes()
+            {
                 return Some("RSASSA-PSS hashAlgorithm is not SHA-256, SHA-384 or SHA-512");
             }
-            if params.mask_gen.oid != OID_MGF1 {
+            if params.mask_gen.oid.as_bytes() != OID_MGF1.as_bytes() {
                 return Some("RSASSA-PSS maskGenAlgorithm is not MGF1");
             }
             let Some(mask_hash) = params.mask_gen.parameters.as_ref() else {
@@ -385,7 +389,7 @@ fn public_key_violation(cert: &Certificate) -> Option<&'static str> {
         let Some(raw) = spki.subject_public_key.as_bytes() else {
             return Some("RSA public key bit string has unused bits");
         };
-        let Ok(key) = rsa::pkcs1::RsaPublicKey::try_from(raw) else {
+        let Ok(key) = rsa::pkcs1::RsaPublicKey::<rsa::pkcs1::der::asn1::UintRef<'_>>::try_from(raw) else {
             return Some("RSA public key is malformed");
         };
         // `as_bytes` drops the DER sign-guard byte, so the bit length is taken
@@ -1064,7 +1068,7 @@ fn validate_display_text(
             .map(|text| text.chars().count()),
         Tag::BmpString
             if bytes.len() % 2 == 0
-                && bytes.chunks_exact(2).all(|unit| {
+                && bytes.as_chunks::<2>().0.iter().all(|unit| {
                     !matches!(u16::from_be_bytes([unit[0], unit[1]]), 0xd800..=0xdfff)
                 }) =>
         {

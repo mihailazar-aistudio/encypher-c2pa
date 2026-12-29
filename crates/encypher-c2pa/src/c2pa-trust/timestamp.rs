@@ -541,9 +541,9 @@ fn pss_digest_algorithm_matches(signer_info: &SignerInfo, digest_hash: HashAlgor
     let Ok(parameters_der) = parameters.to_der() else {
         return false;
     };
-    rsa::pkcs1::RsaPssParams::try_from(parameters_der.as_slice())
+    rsa::pkcs1::RsaPssParams::<rsa::pkcs1::der::Any>::try_from(parameters_der.as_slice())
         .ok()
-        .and_then(|parameters| HashAlgorithm::from_oid(parameters.hash.oid))
+        .and_then(|parameters| ObjectIdentifier::from_bytes(parameters.hash.oid.as_bytes()).ok().and_then(HashAlgorithm::from_oid))
         == Some(digest_hash)
 }
 
@@ -664,20 +664,20 @@ fn verify_rsa_signature(
     signature: &[u8],
     message: &[u8],
 ) -> bool {
-    let Ok(public_key) = rsa::RsaPublicKey::from_pkcs1_der(public_key_der) else {
+    let Ok(public_key) = rsa::PublicKey::from_pkcs1_der(public_key_der) else {
         return false;
     };
     let Ok(signature) = rsa::pkcs1v15::Signature::try_from(signature) else {
         return false;
     };
     match hash {
-        HashAlgorithm::Sha256 => rsa::pkcs1v15::VerifyingKey::<Sha256>::new(public_key)
+        HashAlgorithm::Sha256 => rsa::pkcs1v15::VerifyingKey::<rsa::sha2::Sha256>::new(public_key)
             .verify(message, &signature)
             .is_ok(),
-        HashAlgorithm::Sha384 => rsa::pkcs1v15::VerifyingKey::<Sha384>::new(public_key)
+        HashAlgorithm::Sha384 => rsa::pkcs1v15::VerifyingKey::<rsa::sha2::Sha384>::new(public_key)
             .verify(message, &signature)
             .is_ok(),
-        HashAlgorithm::Sha512 => rsa::pkcs1v15::VerifyingKey::<Sha512>::new(public_key)
+        HashAlgorithm::Sha512 => rsa::pkcs1v15::VerifyingKey::<rsa::sha2::Sha512>::new(public_key)
             .verify(message, &signature)
             .is_ok(),
     }
@@ -693,23 +693,29 @@ fn verify_rsa_pss_signature(
     let Ok(parameters_der) = parameters.to_der() else {
         return false;
     };
-    let Ok(parameters) = rsa::pkcs1::RsaPssParams::try_from(parameters_der.as_slice()) else {
+    let Ok(parameters) = rsa::pkcs1::RsaPssParams::<rsa::pkcs1::der::Any>::try_from(parameters_der.as_slice()) else {
         return false;
     };
-    let Some(hash) = HashAlgorithm::from_oid(parameters.hash.oid) else {
+    let Some(hash) = ObjectIdentifier::from_bytes(parameters.hash.oid.as_bytes())
+        .ok()
+        .and_then(HashAlgorithm::from_oid)
+    else {
         return false;
     };
     let Some(mask_hash) = parameters.mask_gen.parameters.as_ref() else {
         return false;
     };
     if hash != digest_hash
-        || parameters.mask_gen.oid != OID_MGF1
-        || HashAlgorithm::from_oid(mask_hash.oid) != Some(hash)
+        || parameters.mask_gen.oid.as_bytes() != OID_MGF1.as_bytes()
+        || ObjectIdentifier::from_bytes(mask_hash.oid.as_bytes())
+            .ok()
+            .and_then(HashAlgorithm::from_oid)
+            != Some(hash)
         || parameters.trailer_field != Default::default()
     {
         return false;
     }
-    let Ok(public_key) = rsa::RsaPublicKey::from_pkcs1_der(public_key_der) else {
+    let Ok(public_key) = rsa::PublicKey::from_pkcs1_der(public_key_der) else {
         return false;
     };
     let Ok(signature) = rsa::pss::Signature::try_from(signature) else {
@@ -718,17 +724,17 @@ fn verify_rsa_pss_signature(
     let salt_len = parameters.salt_len as usize;
     match hash {
         HashAlgorithm::Sha256 => {
-            rsa::pss::VerifyingKey::<Sha256>::new_with_salt_len(public_key, salt_len)
+            rsa::pss::VerifyingKey::<rsa::sha2::Sha256>::new_with_salt_len(public_key, salt_len)
                 .verify(message, &signature)
                 .is_ok()
         }
         HashAlgorithm::Sha384 => {
-            rsa::pss::VerifyingKey::<Sha384>::new_with_salt_len(public_key, salt_len)
+            rsa::pss::VerifyingKey::<rsa::sha2::Sha384>::new_with_salt_len(public_key, salt_len)
                 .verify(message, &signature)
                 .is_ok()
         }
         HashAlgorithm::Sha512 => {
-            rsa::pss::VerifyingKey::<Sha512>::new_with_salt_len(public_key, salt_len)
+            rsa::pss::VerifyingKey::<rsa::sha2::Sha512>::new_with_salt_len(public_key, salt_len)
                 .verify(message, &signature)
                 .is_ok()
         }

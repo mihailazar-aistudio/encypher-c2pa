@@ -1837,7 +1837,7 @@ pub fn bmff_brands(data: &[u8]) -> Result<BmffBrands, FormatError> {
         });
     }
     let mut compatible = Vec::with_capacity((payload.len() - 8) / 4);
-    for code in payload[8..].chunks_exact(4) {
+    for code in payload[8..].as_chunks::<4>().0 {
         compatible.push(brand_token(code)?);
     }
     Ok(BmffBrands {

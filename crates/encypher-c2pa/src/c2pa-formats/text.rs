@@ -208,8 +208,7 @@ fn unstructured_wrappers(text: &str, rules: TextLocatorRules) -> Vec<Unstructure
         let (min_end, max_end, legacy_end) = match rules {
             TextLocatorRules::V2_4 => {
                 let padded_bound = start
-                    .checked_add(c2pa_text::worst_case_wrapper_byte_length(manifest_length))
-                    .unwrap_or(usize::MAX);
+                    .saturating_add(c2pa_text::worst_case_wrapper_byte_length(manifest_length));
                 // Every character in `position..run_end` is a selector.
                 let mut max_end = position;
                 let mut legacy_end = position;
